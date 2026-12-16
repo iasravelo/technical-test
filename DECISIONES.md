@@ -1,6 +1,6 @@
 # Registro de decisiones - DS-FE-20261119-65t7
 
-Inicio: 2026-12-16 06:35:20 -05:00 · Fin de la Parte 1: 2026-12-16 06:46:12 -05:00 · Fin: pendiente
+Inicio: 2026-12-16 06:35:20 -05:00 · Fin de la Parte 1: 2026-12-16 06:46:12 -05:00 · Fin: 2026-12-16 07:28:44 -05:00
 
 ## Supuestos
 
@@ -9,6 +9,9 @@ Inicio: 2026-12-16 06:35:20 -05:00 · Fin de la Parte 1: 2026-12-16 06:46:12 -05
 | S-01 | El reloj de negocio de la demostración es noviembre de 2026. | Es el único mes con datos del enunciado; la fecha del equipo es diciembre. | Usar el mes actual calculado en Colombia al conectar la API real. |
 | S-02 | Se puede recorrer el resultado por páginas de 50 registros. | El contrato ofrece cursores y no exige scroll infinito ni descargar todo. | Si exigen scroll continuo, usar virtualización con ventana de páginas limitada. |
 | S-03 | El origen local simula también la pasarela. | No hay proveedor de autenticación ni backend real en esta prueba. | Retirar la simulación y mantener las peticiones relativas con cookies de la pasarela real. |
+| S-04 | La descripción es obligatoria y admite hasta 140 caracteres. | El formulario la pide, pero no fija longitud. | Ajustar el esquema compartido y el máximo del input según el contrato acordado. |
+| S-05 | El usuario captura pesos enteros y el NIT se valida por longitud, incluido su dígito final. | COP se presenta sin decimales; no se especifica un algoritmo de validación del dígito. | Permitir captura decimal exacta o añadir el algoritmo aprobado, sin convertir importes a Number. |
+| S-06 | Los comprobantes históricos no están disponibles en estos tres endpoints. | Solo POST devuelve el identificador y EN_PROCESO. | Acordar un endpoint antes de prometer historial, descarga o conciliación. |
 
 ## Decisiones
 
@@ -144,8 +147,8 @@ Inicio: 2026-12-16 06:35:20 -05:00 · Fin de la Parte 1: 2026-12-16 06:46:12 -05
 - **Alternativas consideradas:** Un único commit final ahorra pasos, pero oculta las unidades de trabajo. Formato manual produce diferencias accidentales entre archivos.
 - **Decisión:** Commits por base, simulación, consulta, transferencia, verificación y documentación. Prettier para un formato reproducible, sin reformatear el enunciado.
 - **Por qué:** Facilitar revisión y permitir defender cada parte por separado.
-- **Consecuencias y trade-offs:** La historia conserva trabajo real; no se alteran fechas ni se inventan hitos. Se incluyen lockfile y comandos de formato.
-- **Dónde se ve:** git log, package.json, .prettierrc.json.
+- **Consecuencias y trade-offs:** La historia conserva trabajo real; no se alteran fechas ni se inventan hitos. Se incluyen lockfile y comandos de formato. Git normaliza finales de línea a LF para que clonar en Windows no rompa la comprobación de formato.
+- **Dónde se ve:** git log, package.json, .prettierrc.json, .gitattributes.
 
 ### D-16 Firefox ESR no se da por probado con Firefox actual
 - **Tema:** pruebas
@@ -156,10 +159,68 @@ Inicio: 2026-12-16 06:35:20 -05:00 · Fin de la Parte 1: 2026-12-16 06:46:12 -05
 - **Consecuencias y trade-offs:** La primera ejecución requiere internet para descargar navegador y driver. Es una versión antigua que se usa solo en la prueba aislada, nunca para ingresar a servicios reales. Selenium añade dependencias únicamente de desarrollo.
 - **Dónde se ve:** tests/firefox-esr.test.mjs, package.json.
 
+### D-17 Navegación local y alcance de la entrega
+- **Tema:** arquitectura
+- **Contexto:** Solo hay dos pantallas y no se pide compartir enlaces directos ni recuperar borradores.
+- **Alternativas consideradas:** Un router permite historial y rutas profundas, pero introduce estado de navegación que no se necesita aquí. Una variable de vista en App mantiene el montaje y la limpieza explícitos.
+- **Decisión:** Navegación local, componentes desmontados al salir, cuentas y sesión como únicos estados compartidos. No usar un store global, caché persistente, exportaciones ni pantallas adicionales.
+- **Por qué:** Mantener el recorrido del código corto y no ampliar el contrato del banco.
+- **Consecuencias y trade-offs:** Recargar vuelve a Movimientos; el botón Atrás del navegador no recorre pantallas internas. Si el portal crece y necesita rutas, se incorporará un router con protección de salida para transferencias inciertas.
+- **Dónde se ve:** src/App.tsx y GUIA-EXTENSION.md.
+
+## Verificación ejecutada
+
+Ejecución final de `npm test`: 16 de diciembre de 2026, aproximadamente 07:20 a 07:24, hora de Colombia. El comando terminó con código 0.
+
+| Comprobación | Resultado |
+|---|---|
+| Prettier y TypeScript estricto | Sin errores. |
+| Vitest | 38 pruebas en 7 archivos, todas pasando. Incluyen componentes, dominio, HTTP y recorrido de 1000 páginas con 50.000 ids. |
+| Playwright | 33 pruebas pasando; 3 omisiones explícitas porque la medición CDP de CPU se ejecuta solo en Chromium. Los flujos funcionales y axe se ejecutan en los cuatro proyectos. |
+| Firefox 128.4.0 ESR aislado | Una prueba integral adicional pasando: consulta, búsqueda, transferencia, storage y axe. |
+| Accesibilidad automática | Cero infracciones de las reglas axe WCAG 2 A/AA, 2.1 A/AA y 2.2 AA en los estados cubiertos: consulta, formulario, errores, revisión, comprobante, móvil y aviso de sesión. |
+| Teclado y layout automatizados | Enlace de salto y foco, resumen de errores enfocado, ausencia de desbordamiento del documento a 390 y 320 px. La tabla tiene su propio desplazamiento horizontal. Capturas de escritorio y móvil revisadas. |
+| Cookies y POST | HttpOnly/Secure/Strict comprobados, XSRF y UUID presentes; dos POST concurrentes con el mismo UUID producen un solo débito. |
+| Almacenamiento y consola | Las pruebas de navegador no encontraron escrituras en localStorage, sessionStorage o IndexedDB ni datos del formulario en consola. |
+| Dependencias | `npm audit`: cero vulnerabilidades reportadas al cierre. |
+
+Entorno: Windows, Node 22.24, Chromium de Playwright 160.0.8195.19, Firefox 162, Chrome 158.0.8127.108 y Edge 159.0.4402.55. La versión antigua se verificó con Selenium y Firefox 128.4.0 ESR, no con una aproximación del motor actual.
+
+### Medición de la cuenta grande
+
+Datos de `rendimiento.json`, adjunto al reporte de la ejecución final. Viewport de 1440 x 1000, build de producción servido por preview, CPU emulada x4 y latencia de la simulación dentro del contrato. Se avanza ocho veces y se escribe una búsqueda.
+
+| Métrica | Observación |
+|---|---|
+| Dataset | 50.000 movimientos. |
+| Filas montadas | 50. |
+| Desde inicio de la solicitud hasta dos animation frames tras montar filas | 1959,6 ms. |
+| Desde navegación hasta que la automatización observa la primera página | 2757 ms. Incluye carga inicial y cuentas; no es la misma marca que el pintado anterior. |
+| INP de esta visita, biblioteca web-vitals | 24 ms. |
+| Event Timing p75 de los eventos capturados | 16 ms sobre 328 entradas; máximo 32 ms. No es INP p75 de visitas. |
+| Nodos DOM antes/después del recorrido | 427 / 427. |
+| Heap JavaScript aproximado al final | 14.3 MB, incluida la instrumentación. No representa la memoria total del proceso. |
+| Tareas largas observadas | Una de 124 ms durante el recorrido completo. No se afirma ausencia total de tareas largas. |
+
+La compilación produjo aproximadamente 350,86 kB de JavaScript, 107,01 kB gzip; CSS de 12,71 kB, 3,46 kB gzip. Las tres fuentes woff2 suman aproximadamente 44 kB. No se incluye el dataset en el cliente.
+
+Estas cifras son una observación local, no una garantía de todos los equipos o condiciones de red. El test exige consulta pintada en 3 s, INP de laboratorio de máximo 200 ms y DOM acotado. La latencia simulada varía en cada ejecución. Falta medir el p75 de visitas reales y un portátil de referencia de 4 GB.
+
+La compilación muestra dos advertencias de anotaciones de tree-shaking en archivos internos de Zod. No impiden compilar ni indican uso de scripts inline; no modifiqué node_modules ni oculté las advertencias.
+
 ## Lo que dejé fuera y por qué
 
-Pendiente de cerrar con el resultado real de la ejecución.
+- Backend, autenticación real, nube y proveedor de token: están fuera del alcance indicado. El middleware y `/ingreso` son simulaciones.
+- Histórico de comprobantes, descargas, exportaciones, endpoints extra y tercera pantalla implementada: no están contratados. La guía explica una extensión de sesión sin inventar API.
+- Persistencia de borradores o UUID tras una recarga: sería contraria a la política de datos del formulario. La recuperación necesita soporte del banco, descrito en riesgos.
+- Certificación manual completa WCAG 2.2 AA: se ejecutaron axe, verificaciones de teclado y revisión de capturas, pero no una auditoría con NVDA, usuarios, todos los modos de contraste y zoom. No la presento como realizada.
+- Medición física en un equipo de 4 GB y RUM de producción: no están disponibles en este entorno. CPU x4 e INP local son evidencia útil, pero no sustitutos equivalentes.
+- Integración contra una pasarela corporativa real y pruebas de penetración: requieren infraestructura y autorización del banco. Las pruebas locales no las reemplazan.
 
 ## Si tuviera más tiempo
 
-Pendiente de cerrar tras verificar la entrega.
+1. Haría un recorrido con NVDA y teclado en Firefox ESR, incluyendo zoom 200/400 %, alto contraste y avisos de sesión sobre el formulario.
+2. Mediría en el portátil objetivo y configuraría RUM agregado sin información bancaria para comprobar INP p75.
+3. Acordaría con API la recuperación segura de transferencias inciertas y las reglas de retención de idempotencia entre sesiones.
+4. Probaría contratos y políticas de cabeceras contra un entorno del banco, y revisaría los supuestos de descripción, NIT y centavos COP con producto.
+5. Añadiría la batería a CI con cachés de navegadores y revisión periódica de dependencias. No lo configuré porque no se definió una plataforma de CI para esta entrega.
