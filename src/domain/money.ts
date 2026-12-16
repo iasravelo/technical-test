@@ -16,9 +16,16 @@ export function money(value: string, currency: 'COP' | 'USD'): string {
   return `${amount < 0n ? '-' : ''}${currency === 'COP' ? '$' : 'US$'} ${formatted}${currency === 'USD' ? `,${String(absolute % 100n).padStart(2, '0')}` : ''}`;
 }
 
+const dateFormatter = new Intl.DateTimeFormat('es-CO', {
+  timeZone: 'America/Bogota',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
 export function colombiaDate(value: string): string {
-  return new Intl.DateTimeFormat('es-CO', {
-    timeZone: 'America/Bogota', day: '2-digit', month: '2-digit', year: 'numeric',
-    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).format(new Date(value));
+  return dateFormatter.format(new Date(value));
 }
